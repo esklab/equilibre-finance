@@ -58,8 +58,15 @@
             --sh-3: 0 20px 48px -24px rgba(7, 10, 16, .6);
 
             --safe-b: env(safe-area-inset-bottom, 0px);
+            --safe-t: env(safe-area-inset-top, 0px);
+            --safe-l: env(safe-area-inset-left, 0px);
+            --safe-r: env(safe-area-inset-right, 0px);
             --dock-h: 64px;
+            --gutter: 12px;
         }
+
+        @media (min-width: 640px) { :root { --gutter: 24px; } }
+        @media (min-width: 1536px) { :root { --gutter: 32px; } }
 
         /* ============================================================
            BASE
@@ -78,6 +85,34 @@
 
         @media (min-width: 1024px) {
             body { padding-bottom: 48px; }
+        }
+
+        /* Hauteur réelle de l'écran (barres d'adresse mobiles) */
+        @supports (min-height: 100dvh) {
+            body.min-h-screen { min-height: 100dvh; }
+        }
+
+        /* Conteneur principal : largeur fluide + respect des encoches */
+        .app-container {
+            width: 100%;
+            margin-left: auto;
+            margin-right: auto;
+            max-width: 1024px;
+            padding-left: max(var(--gutter), var(--safe-l));
+            padding-right: max(var(--gutter), var(--safe-r));
+        }
+
+        @media (min-width: 1280px) { .app-container { max-width: 1280px; } }
+        @media (min-width: 1536px) { .app-container { max-width: 1440px; } }
+
+        .app-header { padding-top: var(--safe-t); }
+
+        /* iOS : éviter le zoom automatique quand on touche un champ (< 16px) */
+        @media (hover: none) and (pointer: coarse) {
+            input:not([type=checkbox]):not([type=radio]),
+            select,
+            textarea { font-size: 16px !important; }
+            .field--lg { font-size: 22px !important; }
         }
 
         .font-mono {
@@ -349,6 +384,31 @@
 
         @media (max-width: 359px) { .dock-label { display: none; } }
 
+        /* Tablette : dock un peu plus large et aéré */
+        @media (min-width: 640px) and (max-width: 1023px) {
+            .floating-nav-dock { width: min(90vw, 520px); }
+            .dock-label { font-size: 11px; }
+        }
+
+        /* ============================================================
+           TÉLÉPHONE EN PAYSAGE (faible hauteur)
+           ============================================================ */
+        @media (max-height: 520px) and (orientation: landscape) and (max-width: 1023px) {
+            :root { --dock-h: 44px; }
+            .floating-nav-dock {
+                bottom: calc(6px + var(--safe-b));
+                padding: 4px;
+                border-radius: 16px;
+                width: min(70vw, 420px);
+            }
+            .dock-item { min-height: 38px; flex-direction: row; gap: 6px; border-radius: 12px; }
+            .dock-label { display: none; }
+            .app-header { position: static; }
+            .hero-compact-y { margin-top: .75rem !important; margin-bottom: .75rem !important; }
+            .sheet-panel { max-height: 96dvh; padding-top: 14px; }
+            .sheet-panel::before { margin-bottom: 8px; }
+        }
+
         /* ============================================================
            BOTTOM SHEET (modales)
            ============================================================ */
@@ -426,7 +486,9 @@
             .tx-row { gap: 12px; padding: 12px 8px; }
         }
 
-        .tx-row:hover { background: var(--surface-2); }
+        @media (hover: hover) {
+            .tx-row:hover { background: var(--surface-2); }
+        }
         .tx-row + .tx-row { border-top: 1px solid #f1f4f9; }
 
         .tx-action {
@@ -467,6 +529,7 @@
             top: 14px;
             left: 50%;
             transform: translateX(-50%);
+            margin-top: var(--safe-t);
             z-index: 80;
             animation: toast-in .26s cubic-bezier(.2, .9, .3, 1);
         }
@@ -600,8 +663,8 @@
     <!-- ========================================== -->
     <!-- TOP HEADER                                 -->
     <!-- ========================================== -->
-    <header class="sticky top-0 z-30 bg-white/85 backdrop-blur-xl border-b border-[var(--line)]">
-        <div class="mx-auto w-full max-w-5xl px-3 sm:px-6 h-14 sm:h-16 flex items-center gap-2 sm:gap-3">
+    <header class="app-header sticky top-0 z-30 bg-white/85 backdrop-blur-xl border-b border-[var(--line)]">
+        <div class="app-container h-14 sm:h-16 flex items-center gap-2 sm:gap-3">
 
             <!-- Profil -->
             <button type="button" ng-click="fc.toggleProfileMenu()"
@@ -630,7 +693,7 @@
             </button>
 
             <!-- Nav desktop -->
-            <nav class="hidden lg:flex items-center gap-0.5 bg-slate-100/80 p-0.5 rounded-xl text-xs font-semibold"
+            <nav class="hidden lg:flex lg:mx-auto items-center gap-0.5 bg-slate-100/80 p-0.5 rounded-xl text-xs font-semibold"
                 aria-label="Navigation principale">
                 <button ng-repeat="item in fc.navItems track by item.id" type="button" ng-click="fc.setTab(item.id)"
                     class="px-3 py-1.5 rounded-lg transition-all flex items-center gap-1.5"
@@ -753,7 +816,7 @@
     <!-- ========================================== -->
     <!-- CONTENU PRINCIPAL                          -->
     <!-- ========================================== -->
-    <main class="mx-auto w-full max-w-5xl px-3 sm:px-6 pt-4 sm:pt-5 space-y-4 sm:space-y-6 flex-1">
+    <main class="app-container pt-4 sm:pt-5 space-y-4 sm:space-y-6 flex-1">
 
         <!-- SÉLECTEUR DE PÉRIODE -->
         <div class="fintech-card p-3 flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-3">
@@ -772,7 +835,7 @@
                 </button>
 
                 <select ng-model="fc.selectedMonthYear" ng-change="fc.onPeriodChange()"
-                    class="field flex-1 sm:flex-none sm:w-auto text-xs h-9 px-3 bg-white" aria-label="Période">
+                    class="field flex-1 min-w-0 sm:flex-none sm:w-auto text-xs h-9 px-2.5 sm:px-3 bg-white" aria-label="Période">
                     <option value="all">{{fc.t('allTime')}}</option>
                     <option ng-repeat="p in fc.availablePeriods track by p.value" value="{{p.value}}">{{p.label}}</option>
                 </select>
@@ -783,8 +846,9 @@
                 </button>
 
                 <button type="button" ng-if="fc.selectedMonthYear !== 'all'" ng-click="fc.setPeriod('all')"
-                    class="ctl-btn whitespace-nowrap" title="{{fc.t('resetFilter')}}">
-                    {{fc.t('resetFilter')}}
+                    class="ctl-btn whitespace-nowrap" title="{{fc.t('resetFilter')}}" aria-label="{{fc.t('resetFilter')}}">
+                    <i lucide-icon="rotate-ccw" class="w-4 h-4 sm:hidden"></i>
+                    <span class="hidden sm:inline">{{fc.t('resetFilter')}}</span>
                 </button>
             </div>
         </div>
@@ -792,10 +856,15 @@
         <!-- ========================================== -->
         <!-- ONGLET 1 : DASHBOARD                       -->
         <!-- ========================================== -->
-        <div ng-show="fc.currentTab === 'dashboard'" class="space-y-5 sm:space-y-6">
+        <!-- Mobile/tablette : une colonne. ≥ 1280px : 2 colonnes (principal + latéral) -->
+        <div ng-show="fc.currentTab === 'dashboard'"
+            class="flex flex-col gap-5 sm:gap-6 xl:grid xl:grid-cols-12 xl:items-start">
+
+          <!-- COLONNE PRINCIPALE -->
+          <div class="contents xl:flex xl:flex-col xl:gap-6 xl:col-span-8 xl:min-w-0">
 
             <!-- HERO -->
-            <div class="hero-wallet-card p-5 sm:p-7 text-white">
+            <div class="hero-wallet-card p-5 sm:p-7 text-white order-1 xl:order-none">
                 <div class="flex items-center justify-between gap-2 mb-3">
                     <div class="flex items-center gap-2 px-2.5 py-1 rounded-full bg-white/[0.08] text-[11px] font-medium text-slate-300 min-w-0">
                         <span class="w-2 h-2 rounded-full bg-emerald-400 flex-shrink-0"></span>
@@ -806,7 +875,7 @@
                     </span>
                 </div>
 
-                <div class="text-center my-5">
+                <div class="text-center my-5 hero-compact-y">
                     <div class="text-[10px] sm:text-[11px] text-slate-400 font-semibold uppercase tracking-widest mb-1.5">
                         {{fc.selectedMonthYear === 'all' ? fc.t('myBalance') : fc.t('periodNetResult')}}
                     </div>
@@ -856,7 +925,7 @@
             </div>
 
             <!-- PORTEFEUILLES -->
-            <div class="space-y-3">
+            <div class="space-y-3 order-2 xl:order-none">
                 <div class="flex items-start justify-between gap-3">
                     <div class="min-w-0">
                         <div class="flex items-center gap-2">
@@ -882,7 +951,7 @@
                     </div>
                 </div>
 
-                <div class="grid grid-cols-1 xs:grid-cols-2 lg:grid-cols-3 gap-3">
+                <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
                     <button type="button" ng-repeat="w in fc.wallets track by w.id"
                         ng-click="fc.filterByWalletAndGo(w.id)"
                         class="fintech-card is-clickable p-4 text-left w-full group">
@@ -901,7 +970,7 @@
                                     <span class="block text-xs font-black text-slate-900 group-hover:text-indigo-600 transition-colors truncate">
                                         {{fc.getWalletName(w.id)}}
                                     </span>
-                                    <span class="block text-[10px] font-bold text-slate-500 uppercase tracking-wider">
+                                    <span class="block text-[10px] font-bold text-slate-500 uppercase tracking-wider truncate">
                                         {{w.type === 'bank' ? fc.t('typeBank') : (w.type === 'mobile_money' ? fc.t('typeMomo') : (w.type === 'cash' ? fc.t('typeCash') : fc.t('typeOther')))}}
                                     </span>
                                 </span>
@@ -925,47 +994,8 @@
                 </div>
             </div>
 
-            <!-- TOTAUX -->
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <div class="rounded-2xl p-4 sm:p-5 bg-gradient-to-br from-rose-800 via-rose-900 to-rose-950 text-white shadow-lg shadow-rose-950/20 border border-rose-800/60 relative overflow-hidden">
-                    <div class="absolute -right-6 -bottom-6 w-24 h-24 bg-rose-500/10 rounded-full blur-xl pointer-events-none"></div>
-                    <div class="flex items-center justify-between gap-2 mb-2.5 relative z-10">
-                        <div class="flex items-center gap-2 min-w-0">
-                            <span class="w-6 h-6 rounded-lg bg-white/10 flex items-center justify-center text-rose-200 border border-white/10 flex-shrink-0">
-                                <i lucide-icon="arrow-up-right" class="w-3.5 h-3.5"></i>
-                            </span>
-                            <span class="text-[10px] sm:text-xs font-bold text-rose-200 uppercase tracking-wider truncate">{{fc.t('totalExpenses')}}</span>
-                        </div>
-                        <span class="text-[10px] font-semibold text-rose-200 bg-white/10 px-2 py-0.5 rounded-full border border-white/10 whitespace-nowrap flex-shrink-0">
-                            {{fc.stats.expenseCount}}
-                        </span>
-                    </div>
-                    <div class="text-xl sm:text-3xl font-extrabold font-mono tracking-tight text-white relative z-10 break-words">
-                        −{{fc.stats.totalExpense | geoFormat:fc.selectedCurrency:fc.currencies}}
-                    </div>
-                </div>
-
-                <div class="rounded-2xl p-4 sm:p-5 bg-gradient-to-br from-emerald-800 via-emerald-900 to-emerald-950 text-white shadow-lg shadow-emerald-950/20 border border-emerald-800/60 relative overflow-hidden">
-                    <div class="absolute -right-6 -bottom-6 w-24 h-24 bg-emerald-500/10 rounded-full blur-xl pointer-events-none"></div>
-                    <div class="flex items-center justify-between gap-2 mb-2.5 relative z-10">
-                        <div class="flex items-center gap-2 min-w-0">
-                            <span class="w-6 h-6 rounded-lg bg-white/10 flex items-center justify-center text-emerald-200 border border-white/10 flex-shrink-0">
-                                <i lucide-icon="arrow-down-left" class="w-3.5 h-3.5"></i>
-                            </span>
-                            <span class="text-[10px] sm:text-xs font-bold text-emerald-200 uppercase tracking-wider truncate">{{fc.t('totalIncome')}}</span>
-                        </div>
-                        <span class="text-[10px] font-semibold text-emerald-200 bg-white/10 px-2 py-0.5 rounded-full border border-white/10 whitespace-nowrap flex-shrink-0">
-                            {{fc.stats.incomeCount}}
-                        </span>
-                    </div>
-                    <div class="text-xl sm:text-3xl font-extrabold font-mono tracking-tight text-white relative z-10 break-words">
-                        +{{fc.stats.totalIncome | geoFormat:fc.selectedCurrency:fc.currencies}}
-                    </div>
-                </div>
-            </div>
-
             <!-- GRAPHIQUE HEBDOMADAIRE -->
-            <div class="fintech-card p-4 sm:p-6 space-y-4">
+                        <div class="fintech-card p-4 sm:p-6 space-y-4 order-4 xl:order-none">
                 <div class="flex flex-col xs:flex-row xs:items-center justify-between gap-2 border-b border-slate-100 pb-3">
                     <div class="min-w-0">
                         <h3 class="text-base font-black text-slate-900 tracking-tight">{{fc.t('weeklyAnalytics')}}</h3>
@@ -1014,9 +1044,52 @@
                     <span class="italic text-[10px] text-slate-400 hidden sm:inline">{{fc.t('weeklyOverview')}}</span>
                 </div>
             </div>
+          </div>
+
+          <!-- COLONNE LATÉRALE (≥ 1280px) -->
+          <div class="contents xl:flex xl:flex-col xl:gap-6 xl:col-span-4 xl:min-w-0">
+
+            <!-- TOTAUX -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-1 gap-3.5 order-3 xl:order-none">
+                <div class="rounded-2xl p-4 sm:p-5 bg-gradient-to-br from-rose-800 via-rose-900 to-rose-950 text-white shadow-lg shadow-rose-950/20 border border-rose-800/60 relative overflow-hidden">
+                    <div class="absolute -right-6 -bottom-6 w-24 h-24 bg-rose-500/10 rounded-full blur-xl pointer-events-none"></div>
+                    <div class="flex items-center justify-between gap-2 mb-2.5 relative z-10">
+                        <div class="flex items-center gap-2 min-w-0">
+                            <span class="w-6 h-6 rounded-lg bg-white/10 flex items-center justify-center text-rose-200 border border-white/10 flex-shrink-0">
+                                <i lucide-icon="arrow-up-right" class="w-3.5 h-3.5"></i>
+                            </span>
+                            <span class="text-[10px] sm:text-xs font-bold text-rose-200 uppercase tracking-wider truncate">{{fc.t('totalExpenses')}}</span>
+                        </div>
+                        <span class="text-[10px] font-semibold text-rose-200 bg-white/10 px-2 py-0.5 rounded-full border border-white/10 whitespace-nowrap flex-shrink-0">
+                            {{fc.stats.expenseCount}}
+                        </span>
+                    </div>
+                    <div class="text-xl sm:text-3xl xl:text-2xl 2xl:text-3xl font-extrabold font-mono tracking-tight text-white relative z-10 break-words">
+                        −{{fc.stats.totalExpense | geoFormat:fc.selectedCurrency:fc.currencies}}
+                    </div>
+                </div>
+
+                <div class="rounded-2xl p-4 sm:p-5 bg-gradient-to-br from-emerald-800 via-emerald-900 to-emerald-950 text-white shadow-lg shadow-emerald-950/20 border border-emerald-800/60 relative overflow-hidden">
+                    <div class="absolute -right-6 -bottom-6 w-24 h-24 bg-emerald-500/10 rounded-full blur-xl pointer-events-none"></div>
+                    <div class="flex items-center justify-between gap-2 mb-2.5 relative z-10">
+                        <div class="flex items-center gap-2 min-w-0">
+                            <span class="w-6 h-6 rounded-lg bg-white/10 flex items-center justify-center text-emerald-200 border border-white/10 flex-shrink-0">
+                                <i lucide-icon="arrow-down-left" class="w-3.5 h-3.5"></i>
+                            </span>
+                            <span class="text-[10px] sm:text-xs font-bold text-emerald-200 uppercase tracking-wider truncate">{{fc.t('totalIncome')}}</span>
+                        </div>
+                        <span class="text-[10px] font-semibold text-emerald-200 bg-white/10 px-2 py-0.5 rounded-full border border-white/10 whitespace-nowrap flex-shrink-0">
+                            {{fc.stats.incomeCount}}
+                        </span>
+                    </div>
+                    <div class="text-xl sm:text-3xl xl:text-2xl 2xl:text-3xl font-extrabold font-mono tracking-tight text-white relative z-10 break-words">
+                        +{{fc.stats.totalIncome | geoFormat:fc.selectedCurrency:fc.currencies}}
+                    </div>
+                </div>
+            </div>
 
             <!-- APERÇU OBJECTIFS -->
-            <div class="space-y-3">
+            <div class="space-y-3 order-5 xl:order-none">
                 <div class="flex items-center justify-between gap-2 px-0.5">
                     <h2 class="text-base font-extrabold text-slate-900">{{fc.t('yourGoals')}}</h2>
                     <button ng-click="fc.setTab('goals')"
@@ -1025,7 +1098,7 @@
                     </button>
                 </div>
 
-                <div class="grid grid-cols-1 xs:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-1 gap-3.5">
                     <button type="button" ng-repeat="goal in fc.goals | limitTo:3 track by goal.id"
                         ng-click="fc.setTab('goals')"
                         class="fintech-card is-clickable p-4 sm:p-5 text-left w-full group">
@@ -1063,7 +1136,7 @@
             </div>
 
             <!-- DERNIÈRES TRANSACTIONS -->
-            <div class="fintech-card p-4 sm:p-6">
+            <div class="fintech-card p-4 sm:p-6 order-6 xl:order-none">
                 <div class="flex items-center justify-between gap-2 mb-3 pb-3 border-b border-slate-100">
                     <h3 class="text-base font-black text-slate-900 tracking-tight">{{fc.t('recentOperations')}}</h3>
                     <button ng-click="fc.setTab('transactions')"
@@ -1124,6 +1197,7 @@
                     <span>{{fc.t('btnLogOperation')}}</span>
                 </button>
             </div>
+          </div>
         </div>
 
         <!-- ========================================== -->
@@ -1141,7 +1215,7 @@
                 </button>
             </div>
 
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
+            <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 sm:gap-5">
                 <div ng-repeat="goal in fc.goals track by goal.id" class="fintech-card p-4 sm:p-6 space-y-4">
                     <div class="flex items-start justify-between gap-2">
                         <div class="flex items-center gap-3 min-w-0">
@@ -1235,7 +1309,7 @@
                 </div>
 
                 <div id="tx-filters" class="gap-2"
-                    ng-class="fc.showFilters ? 'grid grid-cols-1 xs:grid-cols-3' : 'hidden sm:grid sm:grid-cols-3'">
+                    ng-class="fc.showFilters ? 'grid grid-cols-1 sm:grid-cols-3' : 'hidden sm:grid sm:grid-cols-3'">
                     <select ng-model="fc.typeFilter" ng-change="fc.categoryFilter = 'all'" class="field h-11 text-xs"
                         aria-label="Type de transaction">
                         <option value="all">{{fc.t('allTypes')}}</option>
@@ -1257,7 +1331,7 @@
             </div>
 
             <div class="pt-1">
-                <div ng-repeat="tx in fc.getFilteredTransactions() | orderBy:'-date' track by tx.id" class="tx-row">
+                <div ng-repeat="tx in fc.getFilteredTransactions() | orderBy:'-date' track by tx.id" class="tx-row flex-wrap sm:flex-nowrap">
                     <div class="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0"
                         ng-class="{
                             'bg-emerald-50 text-emerald-600 border border-emerald-100': tx.type === 'income',
@@ -1294,11 +1368,11 @@
                         </p>
                     </div>
 
-                    <div class="tx-actions flex items-center gap-0.5 flex-shrink-0">
-                        <button ng-click="fc.openEditModal(tx)" class="tx-action" aria-label="Modifier cette opération">
+                    <div class="tx-actions flex items-center justify-end gap-1 flex-shrink-0 w-full sm:w-auto -mt-1 sm:mt-0">
+                        <button ng-click="fc.openEditModal(tx)" class="tx-action bg-slate-50 sm:bg-transparent" aria-label="Modifier cette opération">
                             <i lucide-icon="pencil" class="w-4 h-4"></i>
                         </button>
-                        <button ng-click="fc.deleteTransaction(tx.id)" class="tx-action tx-action--danger" aria-label="Supprimer cette opération">
+                        <button ng-click="fc.deleteTransaction(tx.id)" class="tx-action tx-action--danger bg-slate-50 sm:bg-transparent" aria-label="Supprimer cette opération">
                             <i lucide-icon="trash-2" class="w-4 h-4"></i>
                         </button>
                     </div>
@@ -1328,7 +1402,7 @@
                 </div>
 
                 <div class="overflow-x-auto no-scrollbar -mx-1 px-1">
-                    <div class="grid grid-cols-12 gap-1 sm:gap-2 items-end min-w-[440px] sm:min-w-0 pt-2 pb-1">
+                    <div class="grid grid-cols-12 gap-0.5 sm:gap-2 items-end min-w-[296px] sm:min-w-0 pt-2 pb-1">
                         <div ng-repeat="item in fc.monthlyPillBars track by item.monthIndex"
                             ng-click="fc.selectMonthFromChart(item.monthIndex)"
                             class="flex flex-col items-center gap-1.5 justify-end cursor-pointer group"
@@ -1339,7 +1413,7 @@
                                     ng-class="item.isSelected ? 'bg-slate-950' : (item.isCurrentMonth ? 'bg-emerald-500' : 'bg-slate-700')"
                                     ng-style="{'height': item.percentage + '%'}"></div>
                             </div>
-                            <span class="text-[9px] sm:text-[10px] font-bold uppercase w-full text-center truncate"
+                            <span class="text-[8.5px] sm:text-[10px] font-bold uppercase tracking-tighter sm:tracking-normal w-full text-center whitespace-nowrap"
                                 ng-class="item.isSelected ? 'text-slate-950' : (item.isCurrentMonth ? 'text-emerald-600' : 'text-slate-400')">
                                 {{item.label}}
                             </span>
@@ -1362,7 +1436,7 @@
                         <h3 class="text-sm font-black text-slate-900">{{fc.t('fluxIncomeExpense')}}</h3>
                         <span class="text-[11px] font-bold text-slate-500 truncate">{{fc.getPeriodLabel()}}</span>
                     </div>
-                    <div class="h-52 sm:h-64"><canvas id="analyticsBarChart"></canvas></div>
+                    <div class="relative h-56 sm:h-64 xl:h-72 2xl:h-80"><canvas id="analyticsBarChart"></canvas></div>
                 </div>
 
                 <div class="fintech-card p-4 sm:p-6 space-y-3">
@@ -1370,7 +1444,7 @@
                         <h3 class="text-sm font-black text-slate-900">{{fc.t('categoryBreakdown')}}</h3>
                         <span class="text-[11px] font-bold text-slate-500 truncate">{{fc.getPeriodLabel()}}</span>
                     </div>
-                    <div class="h-52 sm:h-64"><canvas id="analyticsDoughnutChart"></canvas></div>
+                    <div class="relative h-64 sm:h-64 xl:h-72 2xl:h-80"><canvas id="analyticsDoughnutChart"></canvas></div>
                 </div>
             </div>
         </div>
@@ -1481,11 +1555,11 @@
                         </div>
                     </div>
 
-                    <div class="flex items-center gap-2 flex-shrink-0">
+                    <div class="flex items-center gap-2 w-full sm:w-auto sm:flex-shrink-0">
                         <span class="text-slate-500 font-semibold text-[11px] hidden xs:inline">{{fc.t('customBenchmarkIncome')}}</span>
                         <input type="number" ng-model="fc.allocation.rawBenchmarkInput" ng-change="fc.onBenchmarkIncomeChange()"
-                            placeholder="Ex: 500000" aria-label="{{fc.t('customBenchmarkIncome')}}"
-                            class="field w-32 h-10 text-xs font-bold">
+                            placeholder="Ex: 500000" aria-label="{{fc.t('customBenchmarkIncome')}}" inputmode="decimal"
+                            class="field flex-1 min-w-0 sm:flex-none sm:w-36 h-10 text-xs font-bold">
                         <span class="text-slate-500 font-bold text-[11px]">{{fc.currencies[fc.selectedCurrency].symbol}}</span>
                     </div>
                 </div>
@@ -1740,7 +1814,7 @@
 
                 <!-- Transfert -->
                 <div ng-if="fc.formData.type === 'transfer'" class="space-y-3">
-                    <div class="grid grid-cols-2 gap-3">
+                    <div class="grid grid-cols-1 xs:grid-cols-2 gap-3">
                         <div class="min-w-0">
                             <label class="label">{{fc.t('transferFrom')}}</label>
                             <select ng-model="fc.formData.walletId" required class="field h-11 text-xs">
@@ -3965,7 +4039,10 @@
                 const money = function (v) {
                     return new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 }).format(v) + ' ' + symbol;
                 };
-                const font = { family: "'Plus Jakarta Sans', sans-serif", size: 12, weight: '600' };
+                const isSmall = window.matchMedia('(max-width: 639px)').matches;
+                const font = { family: "'Plus Jakarta Sans', sans-serif", size: isSmall ? 11 : 12, weight: '600' };
+                // Légende du donut : en bas sur écran étroit, à droite quand la carte est assez large
+                const legendPos = function (width) { return width >= 440 ? 'right' : 'bottom'; };
 
                 if (barChart) barChart.destroy();
                 barChart = new Chart(ctxB.getContext('2d'), {
@@ -4029,10 +4106,17 @@
                         responsive: true,
                         maintainAspectRatio: false,
                         cutout: '64%',
+                        onResize: function (chart, size) {
+                            const pos = legendPos(size.width);
+                            if (chart.options.plugins.legend.position !== pos) {
+                                chart.options.plugins.legend.position = pos;
+                                chart.update('none');
+                            }
+                        },
                         plugins: {
                             legend: {
-                                position: 'bottom',
-                                labels: { font: font, color: '#414b62', boxWidth: 8, boxHeight: 8, usePointStyle: true, padding: 14 }
+                                position: legendPos(ctxD.parentNode.clientWidth),
+                                labels: { font: font, color: '#414b62', boxWidth: 8, boxHeight: 8, usePointStyle: true, padding: isSmall ? 10 : 14 }
                             },
                             tooltip: {
                                 backgroundColor: '#0b1220',
