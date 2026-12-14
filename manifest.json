@@ -1,0 +1,10 @@
+{
+  "name": "Équilibre Finance",
+  "short_name": "Équilibre",
+  "description": "Gérez vos finances personnelles, vos portefeuilles, vos objectifs d'épargne et vos règles d'allocation, même hors-ligne.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#f4f6fa",
+  "theme_color": "#0b1220",
+  "lang": "fr"
+}
