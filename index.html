@@ -497,6 +497,22 @@
         }
         .tx-row + .tx-row { border-top: 1px solid #f1f4f9; }
 
+        .tx-day-group + .tx-day-group { margin-top: 14px; }
+
+        .tx-day-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            padding: 8px 6px 6px;
+            border-bottom: 1px solid var(--line);
+            margin-bottom: 2px;
+        }
+
+        @media (min-width: 640px) {
+            .tx-day-header { padding: 8px 8px 6px; }
+        }
+
         .tx-action {
             width: 38px;
             height: 38px;
@@ -1556,51 +1572,67 @@
                 </div>
             </div>
 
-            <div class="pt-1">
-                <div ng-repeat="tx in fc.getFilteredTransactions() | orderBy:'-date' track by tx.id" class="tx-row flex-wrap sm:flex-nowrap">
-                    <div class="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0"
-                        ng-class="{
-                            'bg-emerald-50 text-emerald-600 border border-emerald-100': tx.type === 'income',
-                            'bg-rose-50 text-rose-600 border border-rose-100': tx.type === 'expense',
-                            'bg-indigo-50 text-indigo-600 border border-indigo-100': tx.type === 'transfer'
-                        }">
-                        <i lucide-icon="{{tx.type === 'transfer' ? 'arrow-left-right' : (tx.type === 'income' ? 'arrow-down-left' : 'arrow-up-right')}}"
-                            class="w-4 h-4"></i>
-                    </div>
-
-                    <div class="min-w-0 flex-1">
-                        <p class="text-[13px] font-bold text-slate-900 truncate">{{tx.description}}</p>
-                        <p class="text-[11px] text-slate-500 font-medium truncate">
-                            <span ng-if="tx.type === 'transfer'">⇄ {{fc.getWalletName(tx.walletId)}} → {{fc.getWalletName(tx.walletToId)}}</span>
-                            <span ng-if="tx.type !== 'transfer'">{{tx.category}} · {{fc.getWalletName(tx.walletId)}}</span>
-                            <span class="text-slate-400"> · {{tx.date | date:'dd MMM yyyy'}}</span>
-                            <span ng-if="tx.type === 'transfer' && tx.feeEUR > 0" class="text-rose-500 font-bold ml-1">
-                                (frais : {{tx.feeEUR | geoFormat:fc.selectedCurrency:fc.currencies}})
+            <div class="pt-2">
+                <div ng-repeat="group in fc.getGroupedTransactions() track by group.date" class="tx-day-group">
+                    <div class="tx-day-header">
+                        <div class="flex items-center gap-1.5 min-w-0">
+                            <span class="text-[11px] font-extrabold uppercase tracking-wider text-slate-600 truncate">
+                                {{group.label}}
                             </span>
-                        </p>
+                            <span ng-if="group.sublabel" class="text-[11px] font-medium text-slate-400 flex-shrink-0">
+                                · {{group.sublabel}}
+                            </span>
+                        </div>
+                        <span ng-if="group.hasNet" class="text-[11px] font-bold font-mono flex-shrink-0"
+                            ng-class="group.netEUR > 0 ? 'text-emerald-600' : 'text-slate-400'">
+                            {{group.netEUR > 0 ? '+' : '−'}}{{group.netEUR | geoFormat:fc.selectedCurrency:fc.currencies}}
+                        </span>
                     </div>
 
-                    <div class="text-right flex-shrink-0">
-                        <p class="text-[13px] font-bold font-mono leading-tight whitespace-nowrap"
+                    <div ng-repeat="tx in group.items track by tx.id" class="tx-row flex-wrap sm:flex-nowrap">
+                        <div class="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0"
                             ng-class="{
-                                'text-emerald-600': tx.type === 'income',
-                                'text-rose-600': tx.type === 'expense',
-                                'text-indigo-600': tx.type === 'transfer'
+                                'bg-emerald-50 text-emerald-600 border border-emerald-100': tx.type === 'income',
+                                'bg-rose-50 text-rose-600 border border-rose-100': tx.type === 'expense',
+                                'bg-indigo-50 text-indigo-600 border border-indigo-100': tx.type === 'transfer'
                             }">
-                            {{tx.type === 'income' ? '+' : (tx.type === 'expense' ? '−' : '⇄')}}{{tx.amountEUR | geoFormat:fc.selectedCurrency:fc.currencies}}
-                        </p>
-                        <p class="text-[10px] font-bold uppercase text-slate-400">
-                            {{tx.type === 'income' ? fc.t('incomeType') : (tx.type === 'expense' ? fc.t('expenseType') : fc.t('transfer'))}}
-                        </p>
-                    </div>
+                            <i lucide-icon="{{tx.type === 'transfer' ? 'arrow-left-right' : (tx.type === 'income' ? 'arrow-down-left' : 'arrow-up-right')}}"
+                                class="w-4 h-4"></i>
+                        </div>
 
-                    <div class="tx-actions flex items-center justify-end gap-1 flex-shrink-0 w-full sm:w-auto -mt-1 sm:mt-0">
-                        <button ng-click="fc.openEditModal(tx)" class="tx-action bg-slate-50 sm:bg-transparent" aria-label="Modifier cette opération">
-                            <i lucide-icon="pencil" class="w-4 h-4"></i>
-                        </button>
-                        <button ng-click="fc.deleteTransaction(tx.id)" class="tx-action tx-action--danger bg-slate-50 sm:bg-transparent" aria-label="Supprimer cette opération">
-                            <i lucide-icon="trash-2" class="w-4 h-4"></i>
-                        </button>
+                        <div class="min-w-0 flex-1">
+                            <p class="text-[13px] font-bold text-slate-900 truncate">{{tx.description}}</p>
+                            <p class="text-[11px] text-slate-500 font-medium truncate">
+                                <span ng-if="tx.type === 'transfer'">⇄ {{fc.getWalletName(tx.walletId)}} → {{fc.getWalletName(tx.walletToId)}}</span>
+                                <span ng-if="tx.type !== 'transfer'">{{tx.category}} · {{fc.getWalletName(tx.walletId)}}</span>
+                                <span ng-if="tx.type === 'transfer' && tx.feeEUR > 0" class="text-rose-500 font-bold ml-1">
+                                    (frais : {{tx.feeEUR | geoFormat:fc.selectedCurrency:fc.currencies}})
+                                </span>
+                            </p>
+                        </div>
+
+                        <div class="text-right flex-shrink-0">
+                            <p class="text-[13px] font-bold font-mono leading-tight whitespace-nowrap"
+                                ng-class="{
+                                    'text-emerald-600': tx.type === 'income',
+                                    'text-rose-600': tx.type === 'expense',
+                                    'text-indigo-600': tx.type === 'transfer'
+                                }">
+                                {{tx.type === 'income' ? '+' : (tx.type === 'expense' ? '−' : '⇄')}}{{tx.amountEUR | geoFormat:fc.selectedCurrency:fc.currencies}}
+                            </p>
+                            <p class="text-[10px] font-bold uppercase text-slate-400">
+                                {{tx.type === 'income' ? fc.t('incomeType') : (tx.type === 'expense' ? fc.t('expenseType') : fc.t('transfer'))}}
+                            </p>
+                        </div>
+
+                        <div class="tx-actions flex items-center justify-end gap-1 flex-shrink-0 w-full sm:w-auto -mt-1 sm:mt-0">
+                            <button ng-click="fc.openEditModal(tx)" class="tx-action bg-slate-50 sm:bg-transparent" aria-label="Modifier cette opération">
+                                <i lucide-icon="pencil" class="w-4 h-4"></i>
+                            </button>
+                            <button ng-click="fc.deleteTransaction(tx.id)" class="tx-action tx-action--danger bg-slate-50 sm:bg-transparent" aria-label="Supprimer cette opération">
+                                <i lucide-icon="trash-2" class="w-4 h-4"></i>
+                            </button>
+                        </div>
                     </div>
                 </div>
 
@@ -5687,6 +5719,108 @@
                     }
                     return true;
                 });
+            };
+
+            let _txGroupsCacheKey = '';
+            let _txGroupsCache = [];
+
+            vm.formatTxDateHeader = function (dateKey) {
+                if (!dateKey || dateKey === 'unknown') {
+                    return { label: vm.currentLang === 'fr' ? 'Sans date' : 'No date', sublabel: '' };
+                }
+                const parts = dateKey.split('-');
+                if (parts.length !== 3) return { label: dateKey, sublabel: '' };
+
+                const y = parseInt(parts[0], 10);
+                const m = parseInt(parts[1], 10) - 1;
+                const d = parseInt(parts[2], 10);
+                const dateObj = new Date(y, m, d);
+                if (isNaN(dateObj.getTime())) return { label: dateKey, sublabel: '' };
+
+                const now = new Date();
+                const todayStr = formatLocalDate(now);
+                const yesterdayStr = formatLocalDate(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1));
+
+                const locale = vm.currentLang === 'fr' ? 'fr-FR' : 'en-US';
+                const sameYear = (y === now.getFullYear());
+                const shortDate = dateObj.toLocaleDateString(locale, sameYear
+                    ? { day: 'numeric', month: 'short' }
+                    : { day: 'numeric', month: 'short', year: 'numeric' });
+
+                if (dateKey === todayStr) {
+                    return { label: vm.currentLang === 'fr' ? "Aujourd'hui" : 'Today', sublabel: shortDate };
+                }
+                if (dateKey === yesterdayStr) {
+                    return { label: vm.currentLang === 'fr' ? 'Hier' : 'Yesterday', sublabel: shortDate };
+                }
+
+                const fullLabel = dateObj.toLocaleDateString(locale, sameYear
+                    ? { weekday: 'short', day: 'numeric', month: 'short' }
+                    : { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+                return { label: fullLabel.charAt(0).toUpperCase() + fullLabel.slice(1), sublabel: '' };
+            };
+
+            vm.getGroupedTransactions = function () {
+                const filtered = vm.getFilteredTransactions();
+                const todayStr = formatLocalDate(new Date());
+                let key = vm.currentLang + '|' + todayStr + '|' + (vm.walletFilter || 'all') + '|' + filtered.length;
+                for (let i = 0; i < filtered.length; i++) {
+                    const t = filtered[i];
+                    key += ';' + t.id + ',' + (t.date || '') + ',' + t.type + ',' + t.amountEUR + ',' + (t.feeEUR || 0) + ',' + (t.walletId || '') + ',' + (t.walletToId || '');
+                }
+                if (key === _txGroupsCacheKey) return _txGroupsCache;
+
+                const map = {};
+                const keys = [];
+                for (let i = 0; i < filtered.length; i++) {
+                    const t = filtered[i];
+                    const dateKey = (t.date && String(t.date).length >= 10) ? String(t.date).substring(0, 10) : (t.date || 'unknown');
+                    if (!map[dateKey]) {
+                        const header = vm.formatTxDateHeader(dateKey);
+                        map[dateKey] = {
+                            date: dateKey,
+                            label: header.label,
+                            sublabel: header.sublabel,
+                            items: [],
+                            netEUR: 0,
+                            hasNet: false
+                        };
+                        keys.push(dateKey);
+                    }
+                    const g = map[dateKey];
+                    g.items.push(t);
+
+                    const amt = parseFloat(t.amountEUR) || 0;
+                    const fee = parseFloat(t.feeEUR) || 0;
+                    if (t.type === 'income') {
+                        g.netEUR += amt;
+                    } else if (t.type === 'expense') {
+                        g.netEUR -= amt;
+                    } else if (t.type === 'transfer') {
+                        if (vm.walletFilter && vm.walletFilter !== 'all') {
+                            if (t.walletId === vm.walletFilter) g.netEUR -= (amt + fee);
+                            if (t.walletToId === vm.walletFilter) g.netEUR += amt;
+                        } else if (fee > 0) {
+                            g.netEUR -= fee;
+                        }
+                    }
+                }
+
+                keys.sort(function (a, b) {
+                    if (a === 'unknown') return 1;
+                    if (b === 'unknown') return -1;
+                    return b.localeCompare(a);
+                });
+
+                const result = keys.map(function (k) {
+                    const g = map[k];
+                    g.hasNet = Math.abs(g.netEUR) > 0.0001;
+                    return g;
+                });
+
+                _txGroupsCacheKey = key;
+                _txGroupsCache = result;
+                return result;
             };
 
             /* ---------- MOTEUR DE CALCUL ---------- */
