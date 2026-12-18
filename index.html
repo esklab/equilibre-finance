@@ -14,14 +14,16 @@
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
     <script>
-        tailwind.config = {
-            theme: {
-                extend: {
-                    screens: { xs: '380px' },
-                    borderRadius: { xl2: '1.25rem' }
+        if (window.tailwind) {
+            tailwind.config = {
+                theme: {
+                    extend: {
+                        screens: { xs: '380px' },
+                        borderRadius: { xl2: '1.25rem' }
+                    }
                 }
-            }
-        };
+            };
+        }
     </script>
     <!-- Chart.js -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
@@ -1364,7 +1366,7 @@
                 </div>
 
                 <div class="divide-y divide-slate-100">
-                    <div ng-repeat="tx in fc.getFilteredTransactions() | orderBy:'-date' | limitTo:5 track by tx.id"
+                    <div ng-repeat="tx in fc.getFilteredTransactions() | orderBy:['-date', '-createdAt', '-id'] | limitTo:5 track by tx.id"
                         class="tx-row">
                         <div class="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0"
                             ng-class="{
@@ -1381,7 +1383,7 @@
                             <p class="text-[11px] text-slate-500 font-medium truncate">
                                 <span ng-if="tx.type === 'transfer'">⇄ {{fc.getWalletName(tx.walletId)}} → {{fc.getWalletName(tx.walletToId)}}</span>
                                 <span ng-if="tx.type !== 'transfer'">{{tx.category}} · {{fc.getWalletName(tx.walletId)}}</span>
-                                <span class="text-slate-400"> · {{tx.date | date:'dd MMM'}}</span>
+                                <span class="text-slate-400"> · {{tx.date | date:'dd MMM'}}<span ng-if="tx.createdAt > 1000000000000"> à {{tx.createdAt | date:'HH:mm'}}</span></span>
                             </p>
                         </div>
 
@@ -1605,6 +1607,7 @@
                             <p class="text-[11px] text-slate-500 font-medium truncate">
                                 <span ng-if="tx.type === 'transfer'">⇄ {{fc.getWalletName(tx.walletId)}} → {{fc.getWalletName(tx.walletToId)}}</span>
                                 <span ng-if="tx.type !== 'transfer'">{{tx.category}} · {{fc.getWalletName(tx.walletId)}}</span>
+                                <span ng-if="tx.createdAt > 1000000000000" class="text-slate-400"> · {{tx.createdAt | date:'HH:mm'}}</span>
                                 <span ng-if="tx.type === 'transfer' && tx.feeEUR > 0" class="text-rose-500 font-bold ml-1">
                                     (frais : {{tx.feeEUR | geoFormat:fc.selectedCurrency:fc.currencies}})
                                 </span>
@@ -4734,11 +4737,46 @@
             vm.getCachedAuthUser = function () {
                 try {
                     const raw = localStorage.getItem(CACHED_USER_KEY);
-                    return raw ? JSON.parse(raw) : null;
-                } catch (e) {
-                    return null;
-                }
+                    if (raw) {
+                        const parsed = JSON.parse(raw);
+                        if (parsed && parsed.id) return parsed;
+                    }
+                } catch (e) {}
+
+                // Secours : lire la session Supabase déjà stockée dans localStorage (sb-*-auth-token)
+                try {
+                    for (let i = 0; i < localStorage.length; i++) {
+                        const key = localStorage.key(i);
+                        if (key && /^sb-.*-auth-token$/.test(key)) {
+                            const data = JSON.parse(localStorage.getItem(key) || 'null');
+                            const u = data && (data.user || (data.currentSession && data.currentSession.user));
+                            if (u && u.id) {
+                                const minimal = {
+                                    id: u.id,
+                                    email: u.email || '',
+                                    user_metadata: u.user_metadata || {}
+                                };
+                                vm.cacheAuthUser(minimal);
+                                return minimal;
+                            }
+                        }
+                    }
+                } catch (e) {}
+                return null;
             };
+
+            function isNetworkLikeError(err) {
+                if (!navigator.onLine) return true;
+                if (!err) return false;
+                const name = String(err.name || '').toLowerCase();
+                const msg = String(err.message || err || '').toLowerCase();
+                return name.indexOf('retryable') > -1 ||
+                    msg.indexOf('failed to fetch') > -1 ||
+                    msg.indexOf('network') > -1 ||
+                    msg.indexOf('load failed') > -1 ||
+                    msg.indexOf('offline') > -1 ||
+                    msg.indexOf('timeout') > -1;
+            }
 
             vm.enqueueSyncOp = function (entry, options) {
                 if (!entry || !entry.table || !entry.op) return;
@@ -4793,11 +4831,14 @@
                         const conflictCol = entry.onConflict || 'id';
                         return supabaseClient.from(entry.table).upsert([row], { onConflict: conflictCol }).then(function (res) {
                             if (!res.error) return { ok: true };
+                            if (isNetworkLikeError(res.error)) {
+                                return { ok: false, networkError: true, error: res.error.message || 'Erreur réseau' };
+                            }
                             if (entry.fallbackPayload) {
                                 const fbRow = Object.assign({}, entry.fallbackPayload, { user_id: userId });
                                 return supabaseClient.from(entry.table).upsert([fbRow], { onConflict: conflictCol }).then(function (fbRes) {
                                     if (!fbRes.error) return { ok: true };
-                                    return { ok: false, networkError: false, error: fbRes.error.message || 'Erreur base de données' };
+                                    return { ok: false, networkError: isNetworkLikeError(fbRes.error), error: fbRes.error.message || 'Erreur base de données' };
                                 });
                             }
                             return { ok: false, networkError: false, error: res.error.message || 'Erreur base de données' };
@@ -4818,7 +4859,7 @@
                         }
                         return req.then(function (res) {
                             if (!res.error) return { ok: true };
-                            return { ok: false, networkError: false, error: res.error.message || 'Erreur suppression' };
+                            return { ok: false, networkError: isNetworkLikeError(res.error), error: res.error.message || 'Erreur suppression' };
                         }).catch(function (err) {
                             return { ok: false, networkError: true, error: (err && err.message) || 'Erreur réseau' };
                         });
@@ -4844,7 +4885,7 @@
 
                 vm.sync.isSyncing = true;
                 vm.sync.lastError = null;
-                const userId = vm.auth.currentUser.id;
+                let userId = vm.auth.currentUser.id;
                 let syncedCount = 0;
 
                 function runNext() {
@@ -4869,7 +4910,39 @@
                     });
                 }
 
-                return runNext().then(function (outcome) {
+                // Rafraîchir le jeton de session Supabase si l'utilisateur revient en ligne après > 1h hors-ligne
+                const ensureSessionPromise = supabaseClient.auth.getSession().then(function (sRes) {
+                    if (sRes && sRes.error && isNetworkLikeError(sRes.error)) {
+                        return { ok: false, networkError: true, error: 'Réseau indisponible' };
+                    }
+                    if (sRes && sRes.data && sRes.data.session && sRes.data.session.user) {
+                        userId = sRes.data.session.user.id;
+                        vm.cacheAuthUser(sRes.data.session.user);
+                        return { ok: true };
+                    }
+                    return supabaseClient.auth.refreshSession().then(function (rRes) {
+                        if (rRes && rRes.data && rRes.data.session && rRes.data.session.user) {
+                            userId = rRes.data.session.user.id;
+                            vm.cacheAuthUser(rRes.data.session.user);
+                            return { ok: true };
+                        }
+                        if (rRes && rRes.error && isNetworkLikeError(rRes.error)) {
+                            return { ok: false, networkError: true, error: 'Réseau indisponible' };
+                        }
+                        return { ok: false, networkError: false, error: vm.currentLang === 'fr' ? 'Session expirée — reconnectez-vous pour synchroniser.' : 'Session expired — sign in to sync.' };
+                    }).catch(function () {
+                        return { ok: false, networkError: true, error: 'Réseau indisponible' };
+                    });
+                }).catch(function () {
+                    return { ok: false, networkError: true, error: 'Réseau indisponible' };
+                });
+
+                return ensureSessionPromise.then(function (sessState) {
+                    if (!sessState.ok) {
+                        return { done: false, networkError: sessState.networkError, error: sessState.error };
+                    }
+                    return runNext();
+                }).then(function (outcome) {
                     return new Promise(function (resolve) {
                         $timeout(function () {
                             vm.sync.isSyncing = false;
@@ -4887,12 +4960,12 @@
                                 }
                             } else {
                                 if (outcome.networkError) {
-                                    vm.sync.isOnline = navigator.onLine;
+                                    vm.sync.isOnline = false;
                                 }
                                 vm.sync.lastError = outcome.error || null;
                                 if (!silent) {
                                     vm.showToast(vm.currentLang === 'fr'
-                                        ? '⚠️ Synchronisation interrompue (' + rem + ' en attente).'
+                                        ? '⚠️ Synchronisation en pause (' + rem + ' en attente).'
                                         : '⚠️ Sync paused (' + rem + ' pending).', 'warning');
                                 }
                             }
@@ -4949,22 +5022,26 @@
 
                 // Enfiler toutes les données locales actuelles (upsert idempotent)
                 (vm.transactions || []).forEach(function (tx) {
+                    const txPayload = {
+                        id: tx.id,
+                        type: tx.type,
+                        amount_eur: tx.amountEUR,
+                        description: tx.description || '',
+                        category: tx.category || 'Autre Dépense',
+                        date: tx.date,
+                        wallet_id: tx.walletId || 'wallet_cash',
+                        wallet_to_id: tx.walletToId || null,
+                        fee_eur: tx.feeEUR || 0
+                    };
+                    if (tx.createdAt && tx.createdAt > 1000000000000) {
+                        txPayload.created_at = new Date(tx.createdAt).toISOString();
+                    }
                     vm.enqueueSyncOp({
                         table: 'transactions',
                         op: 'upsert',
                         recordId: tx.id,
                         onConflict: 'id',
-                        payload: {
-                            id: tx.id,
-                            type: tx.type,
-                            amount_eur: tx.amountEUR,
-                            description: tx.description || '',
-                            category: tx.category || 'Autre Dépense',
-                            date: tx.date,
-                            wallet_id: tx.walletId || 'wallet_cash',
-                            wallet_to_id: tx.walletToId || null,
-                            fee_eur: tx.feeEUR || 0
-                        },
+                        payload: txPayload,
                         fallbackPayload: {
                             id: tx.id,
                             type: tx.type,
@@ -5073,13 +5150,15 @@
             };
 
             /* ---------- SUPABASE / AUTH ---------- */
+            // Restaurer immédiatement l'utilisateur en cache pour ouvrir l'app instantanément même hors-ligne
+            const initialCachedUser = vm.getCachedAuthUser();
             vm.auth = {
                 mode: 'login',
                 email: '',
                 password: '',
                 displayName: '',
-                currentUser: null,
-                guestMode: localStorage.getItem('geo_guest_mode') === 'true',
+                currentUser: initialCachedUser,
+                guestMode: !initialCachedUser && (localStorage.getItem('geo_guest_mode') === 'true'),
                 showAuthModal: false,
                 error: null,
                 loading: false
@@ -5092,6 +5171,7 @@
             const savedDbConfig = localStorage.getItem('geo_custom_supabase_config');
             vm.dbConfig = savedDbConfig ? JSON.parse(savedDbConfig) : angular.copy(defaultSupabaseConfig);
             let supabaseClient = null;
+            let authListenerBound = false;
 
             vm.initSupabase = function () {
                 // Toujours charger immédiatement les données locales pour un démarrage instantané même hors-ligne
@@ -5101,31 +5181,74 @@
                 vm.loadAllocationConfig();
 
                 const cachedUser = vm.getCachedAuthUser();
-                if (!vm.sync.isOnline && cachedUser) {
+                if (cachedUser && !vm.auth.currentUser) {
                     vm.auth.currentUser = cachedUser;
                     vm.auth.guestMode = false;
                 }
 
                 try {
                     if (window.supabase && vm.dbConfig.url && vm.dbConfig.anonKey) {
-                        supabaseClient = window.supabase.createClient(vm.dbConfig.url, vm.dbConfig.anonKey);
+                        if (!supabaseClient) {
+                            supabaseClient = window.supabase.createClient(vm.dbConfig.url, vm.dbConfig.anonKey, {
+                                auth: {
+                                    persistSession: true,
+                                    autoRefreshToken: true,
+                                    detectSessionInUrl: false
+                                }
+                            });
+                        }
+
+                        if (!authListenerBound && supabaseClient.auth && supabaseClient.auth.onAuthStateChange) {
+                            authListenerBound = true;
+                            supabaseClient.auth.onAuthStateChange(function (event, session) {
+                                $timeout(function () {
+                                    if ((event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') && session && session.user) {
+                                        vm.auth.currentUser = session.user;
+                                        vm.auth.guestMode = false;
+                                        vm.cacheAuthUser(session.user);
+                                        if (navigator.onLine) {
+                                            vm.sync.isOnline = true;
+                                            if (vm.readSyncQueue().length > 0) {
+                                                vm.processSyncQueue(false);
+                                            }
+                                        }
+                                    }
+                                });
+                            });
+                        }
+
+                        // Ne jamais tenter de rafraîchir le token si le navigateur sait déjà qu'on est hors-ligne
+                        if (!navigator.onLine) {
+                            vm.sync.isOnline = false;
+                            return;
+                        }
+
                         supabaseClient.auth.getSession().then(function (res) {
                             const session = res && res.data ? res.data.session : null;
+                            const err = res ? res.error : null;
                             $timeout(function () {
                                 if (session && session.user) {
                                     vm.auth.currentUser = session.user;
                                     vm.auth.guestMode = false;
                                     vm.cacheAuthUser(session.user);
-                                    if (vm.sync.isOnline) {
-                                        vm.syncAllWithCloud(false);
+                                    vm.sync.isOnline = true;
+                                    vm.syncAllWithCloud(false);
+                                } else if (err && isNetworkLikeError(err)) {
+                                    // Lie-Fi / Wi-Fi sans internet : garder l'utilisateur connecté hors-ligne
+                                    vm.sync.isOnline = false;
+                                    if (cachedUser) {
+                                        vm.auth.currentUser = cachedUser;
+                                        vm.auth.guestMode = false;
                                     }
-                                } else if (!vm.sync.isOnline && cachedUser) {
+                                } else if (cachedUser) {
+                                    // Garder l'accès local même si le jeton a expiré pendant la coupure
                                     vm.auth.currentUser = cachedUser;
                                     vm.auth.guestMode = false;
                                 }
                             });
                         }).catch(function () {
                             $timeout(function () {
+                                vm.sync.isOnline = false;
                                 if (cachedUser) {
                                     vm.auth.currentUser = cachedUser;
                                     vm.auth.guestMode = false;
@@ -5289,9 +5412,23 @@
             /* ---------- TRANSACTIONS ---------- */
             vm.transactions = [];
 
+            function parseTxCreatedAt(val, fallbackId) {
+                if (typeof val === 'number' && isFinite(val) && val > 0) return val;
+                if (typeof val === 'string' && val.trim()) {
+                    const parsed = Date.parse(val);
+                    if (!isNaN(parsed)) return parsed;
+                }
+                const fromId = parseInt(fallbackId, 10);
+                return (!isNaN(fromId) && fromId > 0) ? fromId : 0;
+            }
+
             vm.loadSupabaseTransactions = function () {
                 if (!supabaseClient || !vm.auth.currentUser) return;
-                supabaseClient.from('transactions').select('*').order('date', { ascending: false }).then(function (res) {
+                supabaseClient.from('transactions').select('*')
+                    .order('date', { ascending: false })
+                    .order('created_at', { ascending: false })
+                    .order('id', { ascending: false })
+                    .then(function (res) {
                     $timeout(function () {
                         if (!res.error && res.data) {
                             vm.transactions = res.data.map(function (r) {
@@ -5303,6 +5440,7 @@
                                     description: r.description,
                                     category: r.category,
                                     date: r.date,
+                                    createdAt: parseTxCreatedAt(r.created_at, r.id),
                                     walletId: r.wallet_id || 'wallet_cash',
                                     walletToId: r.wallet_to_id || null
                                 };
@@ -5325,6 +5463,7 @@
                     try {
                         vm.transactions = JSON.parse(saved).map(function (t) {
                             return Object.assign({}, t, {
+                                createdAt: parseTxCreatedAt(t.createdAt, t.id),
                                 walletId: t.walletId || 'wallet_cash',
                                 walletToId: t.walletToId || null,
                                 feeEUR: parseFloat(t.feeEUR || 0)
@@ -5476,7 +5615,8 @@
                         ? (vm.sync.isOnline ? 'Opération modifiée !' : 'Opération modifiée (hors-ligne, en attente de synchro).')
                         : (vm.sync.isOnline ? 'Transaction updated!' : 'Transaction updated (offline, queued for sync).'));
                 } else {
-                    const newId = Date.now().toString();
+                    const nowTs = Date.now();
+                    const newId = nowTs.toString();
                     const newTx = {
                         id: newId,
                         type: vm.formData.type,
@@ -5485,6 +5625,7 @@
                         description: desc,
                         category: txCategory,
                         date: dateStr,
+                        createdAt: nowTs,
                         walletId: vm.formData.walletId,
                         walletToId: (vm.formData.type === 'transfer') ? vm.formData.walletToId : null
                     };
@@ -5503,6 +5644,7 @@
                             description: newTx.description,
                             category: newTx.category,
                             date: newTx.date,
+                            created_at: new Date(nowTs).toISOString(),
                             wallet_id: newTx.walletId,
                             wallet_to_id: newTx.walletToId,
                             fee_eur: newTx.feeEUR
@@ -5766,7 +5908,7 @@
                 let key = vm.currentLang + '|' + todayStr + '|' + (vm.walletFilter || 'all') + '|' + filtered.length;
                 for (let i = 0; i < filtered.length; i++) {
                     const t = filtered[i];
-                    key += ';' + t.id + ',' + (t.date || '') + ',' + t.type + ',' + t.amountEUR + ',' + (t.feeEUR || 0) + ',' + (t.walletId || '') + ',' + (t.walletToId || '');
+                    key += ';' + t.id + ',' + (t.date || '') + ',' + (t.createdAt || 0) + ',' + t.type + ',' + t.amountEUR + ',' + (t.feeEUR || 0) + ',' + (t.walletId || '') + ',' + (t.walletToId || '');
                 }
                 if (key === _txGroupsCacheKey) return _txGroupsCache;
 
@@ -5814,6 +5956,11 @@
 
                 const result = keys.map(function (k) {
                     const g = map[k];
+                    g.items.sort(function (a, b) {
+                        const diff = (b.createdAt || 0) - (a.createdAt || 0);
+                        if (diff !== 0) return diff;
+                        return String(b.id || '').localeCompare(String(a.id || ''));
+                    });
                     g.hasNet = Math.abs(g.netEUR) > 0.0001;
                     return g;
                 });
@@ -6033,6 +6180,7 @@
             };
 
             vm.renderCharts = function (incEUR, expEUR, catMap) {
+                if (typeof Chart === 'undefined') return;
                 const ctxB = document.getElementById('analyticsBarChart');
                 const ctxD = document.getElementById('analyticsDoughnutChart');
                 if (!ctxB || !ctxD) return;
@@ -6250,7 +6398,8 @@
                         const rawDesc = (descIdx >= 0 && cols[descIdx]) ? cols[descIdx] : (txType === 'income' ? 'Entrée importée' : 'Dépense importée');
                         const rawCat = (catIdx >= 0 && cols[catIdx]) ? cols[catIdx] : (txType === 'income' ? 'Autre Entrée' : 'Autre Dépense');
 
-                        const txId = (Date.now() + i).toString();
+                        const txTs = Date.now() + i;
+                        const txId = txTs.toString();
                         newTransactions.push({
                             id: txId,
                             type: txType,
@@ -6259,6 +6408,7 @@
                             description: rawDesc,
                             category: rawCat,
                             date: formattedDate,
+                            createdAt: txTs,
                             walletId: 'wallet_cash',
                             walletToId: null
                         });
@@ -6270,6 +6420,7 @@
                             description: rawDesc,
                             category: rawCat,
                             date: formattedDate,
+                            created_at: new Date(txTs).toISOString(),
                             wallet_id: 'wallet_cash',
                             wallet_to_id: null,
                             fee_eur: 0
